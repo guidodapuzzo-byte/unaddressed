@@ -1,5 +1,38 @@
 {
   "versione": 1,
-  "nota": "Solo terzine approvate da Guido. Ogni terzina: id stabile mai riusato, tre frasi, ognuna al massimo 32 byte UTF-8. Le candidate in sedimentazione restano fuori dal repository. Al momento l'archivio è vuoto: nessuna frase approvata.",
-  "terzine": []
+  "nota": "Solo terzine approvate da Guido. Ogni terzina: id stabile mai riusato, tre frasi, ognuna al massimo 32 byte UTF-8. Le candidate in sedimentazione restano fuori dal repository.",
+  "terzine": [
+    {
+      "id": "scheda-1",
+      "frasi": [
+        "la tazza resta sul tavolo",
+        "nessuno sposta la sedia",
+        "la luce entra piano"
+      ]
+    },
+    {
+      "id": "scheda-3",
+      "frasi": [
+        "qualcuno sale la scala piano",
+        "la chiave aspetta nella porta",
+        "il rumore passa oltre la stanza"
+      ]
+    },
+    {
+      "id": "scheda-5",
+      "frasi": [
+        "una sedia si sposta piano",
+        "qualcuno passa senza fermarsi",
+        "la chiave resta nella porta"
+      ]
+    },
+    {
+      "id": "scheda-7",
+      "frasi": [
+        "il passo torna indietro piano",
+        "la finestra si chiude da sola",
+        "la polvere si sposta nella luce"
+      ]
+    }
+  ]
 }
