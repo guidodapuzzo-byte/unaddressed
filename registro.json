@@ -1,5 +1,16 @@
 {
   "versione": 1,
   "nota": "Registro delle terzine dichiarate giorno per giorno. Dichiara la partitura, non prova che la macchina fosse accesa: la macchina non manda telemetria. Ancora nessuna voce.",
-  "voci": []
+  "voci": [
+    {
+      "data": "2027-01-01",
+      "id": "scheda-7",
+      "frasi": [
+        "il passo torna indietro piano",
+        "la finestra si chiude da sola",
+        "la polvere si sposta nella luce"
+      ],
+      "hash": "7566fce1ce5b32e5be1dcce3166317177686f505cbbc5a1a64285f7041bf0527"
+    }
+  ]
 }

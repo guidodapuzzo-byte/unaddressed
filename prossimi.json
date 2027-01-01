@@ -1,6 +1,146 @@
 {
-  "stato": "in attesa",
-  "nota": "Pacchetto dei prossimi giorni, vuoto finché non ci sono terzine approvate. Quando l'archivio avrà frasi, qui ci saranno 14 giorni a partire da oggi.",
-  "da": null,
-  "giorni": []
+  "stato": "pronta",
+  "da": "2027-01-01",
+  "giorni": [
+    {
+      "data": "2027-01-01",
+      "id": "scheda-7",
+      "frasi": [
+        "il passo torna indietro piano",
+        "la finestra si chiude da sola",
+        "la polvere si sposta nella luce"
+      ],
+      "hash": "7566fce1ce5b32e5be1dcce3166317177686f505cbbc5a1a64285f7041bf0527"
+    },
+    {
+      "data": "2027-01-02",
+      "id": "scheda-5",
+      "frasi": [
+        "una sedia si sposta piano",
+        "qualcuno passa senza fermarsi",
+        "la chiave resta nella porta"
+      ],
+      "hash": "3b8788613087fe9fd6d43357de2ef5fee318db648840b00e549138bdf1ad3d4c"
+    },
+    {
+      "data": "2027-01-03",
+      "id": "scheda-1",
+      "frasi": [
+        "la tazza resta sul tavolo",
+        "nessuno sposta la sedia",
+        "la luce entra piano"
+      ],
+      "hash": "cb859f5cbbfee5cc3371c08f1936425176c630c96a867e4a450fc728e6f1bdc4"
+    },
+    {
+      "data": "2027-01-04",
+      "id": "scheda-3",
+      "frasi": [
+        "qualcuno sale la scala piano",
+        "la chiave aspetta nella porta",
+        "il rumore passa oltre la stanza"
+      ],
+      "hash": "90e394757649d3c7c0a1f1ef8c039935e47cc0b1d4b1613974ecf9919496f3dc"
+    },
+    {
+      "data": "2027-01-05",
+      "id": "scheda-7",
+      "frasi": [
+        "il passo torna indietro piano",
+        "la finestra si chiude da sola",
+        "la polvere si sposta nella luce"
+      ],
+      "hash": "81b50abbc8611615b8cda63d9e231cf34a8cd3a68aa7357e4e30203d9aba0fe7"
+    },
+    {
+      "data": "2027-01-06",
+      "id": "scheda-5",
+      "frasi": [
+        "una sedia si sposta piano",
+        "qualcuno passa senza fermarsi",
+        "la chiave resta nella porta"
+      ],
+      "hash": "b6d6ff3141d40b62e4a6d7adb47f2731b28342fce6109b29e85a512b2b734390"
+    },
+    {
+      "data": "2027-01-07",
+      "id": "scheda-3",
+      "frasi": [
+        "qualcuno sale la scala piano",
+        "la chiave aspetta nella porta",
+        "il rumore passa oltre la stanza"
+      ],
+      "hash": "2742cce586f3d86b9e44c1792678200b7554b86b5accdd9f123dbb89f75feaa4"
+    },
+    {
+      "data": "2027-01-08",
+      "id": "scheda-1",
+      "frasi": [
+        "la tazza resta sul tavolo",
+        "nessuno sposta la sedia",
+        "la luce entra piano"
+      ],
+      "hash": "413c7d8ee4071b3ab4403843614387cfcbdedf2f892393273a5cb26494930540"
+    },
+    {
+      "data": "2027-01-09",
+      "id": "scheda-7",
+      "frasi": [
+        "il passo torna indietro piano",
+        "la finestra si chiude da sola",
+        "la polvere si sposta nella luce"
+      ],
+      "hash": "e56dccfcca63fec22c8befae46e0ac972e865c5e29c9122af44d65ecf17803ab"
+    },
+    {
+      "data": "2027-01-10",
+      "id": "scheda-3",
+      "frasi": [
+        "qualcuno sale la scala piano",
+        "la chiave aspetta nella porta",
+        "il rumore passa oltre la stanza"
+      ],
+      "hash": "6dcf54283659eed9943ff677bc503248e076c597f330ba4088dac2fae42ee6f9"
+    },
+    {
+      "data": "2027-01-11",
+      "id": "scheda-5",
+      "frasi": [
+        "una sedia si sposta piano",
+        "qualcuno passa senza fermarsi",
+        "la chiave resta nella porta"
+      ],
+      "hash": "479e277cfb6595fd799b0acab7eed121c4be4530b3472e135e26b89c7f99e768"
+    },
+    {
+      "data": "2027-01-12",
+      "id": "scheda-1",
+      "frasi": [
+        "la tazza resta sul tavolo",
+        "nessuno sposta la sedia",
+        "la luce entra piano"
+      ],
+      "hash": "21fd78547b32fbfc0fd4e9c92666552c4a9ef5070a810abac14196c427b16a8e"
+    },
+    {
+      "data": "2027-01-13",
+      "id": "scheda-7",
+      "frasi": [
+        "il passo torna indietro piano",
+        "la finestra si chiude da sola",
+        "la polvere si sposta nella luce"
+      ],
+      "hash": "ecc179a83e88e47c6d39bab4590d6e0c9721806052499d530ec71a7eb28a6ecb"
+    },
+    {
+      "data": "2027-01-14",
+      "id": "scheda-3",
+      "frasi": [
+        "qualcuno sale la scala piano",
+        "la chiave aspetta nella porta",
+        "il rumore passa oltre la stanza"
+      ],
+      "hash": "c71a0163b9303114c346db9e59558c1112d855acac108f9da094547dfe8e1a22"
+    }
+  ]
 }
