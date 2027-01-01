@@ -1,0 +1,50 @@
+name: Quotidiano
+
+# Ogni notte sceglie la terzina del giorno fra quelle già approvate in
+# archivio-terzine.json, aggiorna oggi.json, prossimi.json (pacchetto di
+# 14 giorni) e registro.json, e committa se qualcosa è cambiato.
+# Con l'archivio vuoto lo script esce senza inventare frasi e senza
+# modificare file: nessun commit, nessuna presenza dichiarata a vuoto.
+# Nessuna chiave esterna, nessun segreto: solo il token automatico di
+# GitHub con permesso di scrittura sui contenuti di questo repository.
+
+"on":
+  schedule:
+    # 02:43 UTC: notte in Italia (03:43 in inverno, 04:43 in estate).
+    # Lo script calcola la data in Europe/Rome.
+    - cron: "43 2 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: quotidiano
+  cancel-in-progress: false
+
+jobs:
+  terzina-del-giorno:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Scarica il repository
+        uses: actions/checkout@v4
+
+      - name: Prepara Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Scegli la terzina del giorno
+        run: python3 scripts/scegli_terzina.py
+
+      - name: Committa pacchetto e registro se sono cambiati
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add oggi.json prossimi.json registro.json
+          if git diff --cached --quiet; then
+            echo "Nessun cambiamento: archivio vuoto o giorno già dichiarato."
+          else
+            git commit -m "Terzina del giorno"
+            git push
+          fi
