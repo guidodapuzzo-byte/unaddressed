@@ -1,3 +1,15 @@
+// UNADDRESSED - sketch della scheda (ESP32-C3, OLED integrato SH1106)
+// Versione verificata sulla macchina il 1 gennaio 2027: beacon, OLED,
+// scaricamento HTTPS del pacchetto e cambio terzina funzionanti.
+// Qui NON ci sono credenziali: WIFI_SSID e WIFI_PASSWORD restano
+// segnaposto e vanno impostati solo in una copia locale personale,
+// mai pubblicata. Le radici CA (ISRG Root X1 + X2, Let's Encrypt)
+// sono certificati pubblici e stanno nello sketch, cosi' la copia
+// locale deve aggiungere solo la rete conosciuta.
+// v3: scaricamento via writeToStream (fine corpo da
+// Content-Length/chunked, niente attesa su keep-alive),
+// timeout HTTP 30 s, due tentativi, log byte/durata.
+
 /*
   UNADDRESSED — Guido D'Apuzzo / Nymorix
   Firmware ESP32-C3 (Arduino-ESP32), prima versione da banco.
@@ -25,15 +37,20 @@
   approvata, e la presenza non sparisce in silenzio. Vedi
   EMETTI_NOMI_DI_PROVA nei parametri.
 
-  Display: nessuno. Il TFT e' giudicato superfluo per questa opera:
-  l'opera sta nella lista WiFi del telefono, un display sulla
-  macchina la chiuderebbe in didascalia. Manutenzione solo via
-  seriale (comandi 'i' e 'u') e, volendo, un LED. Nessun codice TFT,
-  nessuna libreria, nessun pin impegnato. Motivazione nel README.
+  Display: la scheda disponibile ha un OLED integrato da 1,3"
+  (SH1106 128x64, I2C SDA=GPIO5 SCL=GPIO6, verificato sullo sketch
+  LEAVE ME A THOUGHT gia' caricato su quella scheda). Viene usato
+  solo come informazione di macchina: nome, stato di emissione,
+  canale, data. Mai le frasi: la parte poetica sta negli SSID
+  emanati, nella lista WiFi del telefono. Il display si spegne da
+  solo dopo poco e si riaccende col pulsante BOOT (GPIO9): in
+  pubblico la macchina resta senza faccia. Con DISPLAY_OLED=0
+  torna macchina senza display, manutenzione solo via seriale.
 
-  Nessuna dipendenza esterna oltre al core Arduino-ESP32:
-  il JSON del pacchetto e' letto da un parser minimo interno, con
-  validazione completa prima del salvataggio.
+  Dipendenze: core Arduino-ESP32 e, se DISPLAY_OLED=1, U8g2 (la
+  stessa libreria dello sketch LEAVE ME A THOUGHT). Il JSON del
+  pacchetto e' letto da un parser minimo interno, con validazione
+  completa prima del salvataggio.
 
   ATTENZIONE: credenziali e URL qui sotto sono segnaposto. La copia
   con i valori veri resta locale e non entra nel repository.
@@ -49,6 +66,14 @@
 #include <time.h>
 #include <string.h>
 #include <stdint.h>
+
+// Display OLED integrato della scheda disponibile: 1 = attivo
+// (solo informazione di macchina, si spegne da solo), 0 = assente.
+#define DISPLAY_OLED 1
+#if DISPLAY_OLED
+#include <Wire.h>
+#include <U8g2lib.h>
+#endif
 
 // =====================================================================
 // 1. PARAMETRI — gli unici valori che Guido deve impostare
@@ -70,7 +95,54 @@ static const char* URL_PACCHETTO =
 // locale o coi nomi di prova. Incollare qui la CA radice dell'host
 // (per GitHub Pages / raw.githubusercontent.com va verificata al
 // momento dell'installazione: le CA ruotano).
-static const char* CA_RADICE_PEM = "";
+static const char* CA_RADICE_PEM =
+R"PEM(
+-----BEGIN CERTIFICATE-----
+MIIFazCCA1OgAwIBAgIRAIIQz7DSQONZRGPgu2OCiwAwDQYJKoZIhvcNAQELBQAw
+TzELMAkGA1UEBhMCVVMxKTAnBgNVBAoTIEludGVybmV0IFNlY3VyaXR5IFJlc2Vh
+cmNoIEdyb3VwMRUwEwYDVQQDEwxJU1JHIFJvb3QgWDEwHhcNMTUwNjA0MTEwNDM4
+WhcNMzUwNjA0MTEwNDM4WjBPMQswCQYDVQQGEwJVUzEpMCcGA1UEChMgSW50ZXJu
+ZXQgU2VjdXJpdHkgUmVzZWFyY2ggR3JvdXAxFTATBgNVBAMTDElTUkcgUm9vdCBY
+MTCCAiIwDQYJKoZIhvcNAQEBBQADggIPADCCAgoCggIBAK3oJHP0FDfzm54rVygc
+h77ct984kIxuPOZXoHj3dcKi/vVqbvYATyjb3miGbESTtrFj/RQSa78f0uoxmyF+
+0TM8ukj13Xnfs7j/EvEhmkvBioZxaUpmZmyPfjxwv60pIgbz5MDmgK7iS4+3mX6U
+A5/TR5d8mUgjU+g4rk8Kb4Mu0UlXjIB0ttov0DiNewNwIRt18jA8+o+u3dpjq+sW
+T8KOEUt+zwvo/7V3LvSye0rgTBIlDHCNAymg4VMk7BPZ7hm/ELNKjD+Jo2FR3qyH
+B5T0Y3HsLuJvW5iB4YlcNHlsdu87kGJ55tukmi8mxdAQ4Q7e2RCOFvu396j3x+UC
+B5iPNgiV5+I3lg02dZ77DnKxHZu8A/lJBdiB3QW0KtZB6awBdpUKD9jf1b0SHzUv
+KBds0pjBqAlkd25HN7rOrFleaJ1/ctaJxQZBKT5ZPt0m9STJEadao0xAH0ahmbWn
+OlFuhjuefXKnEgV4We0+UXgVCwOPjdAvBbI+e0ocS3MFEvzG6uBQE3xDk3SzynTn
+jh8BCNAw1FtxNrQHusEwMFxIt4I7mKZ9YIqioymCzLq9gwQbooMDQaHWBfEbwrbw
+qHyGO0aoSCqI3Haadr8faqU9GY/rOPNk3sgrDQoo//fb4hVC1CLQJ13hef4Y53CI
+rU7m2Ys6xt0nUW7/vGT1M0NPAgMBAAGjQjBAMA4GA1UdDwEB/wQEAwIBBjAPBgNV
+HRMBAf8EBTADAQH/MB0GA1UdDgQWBBR5tFnme7bl5AFzgAiIyBpY9umbbjANBgkq
+hkiG9w0BAQsFAAOCAgEAVR9YqbyyqFDQDLHYGmkgJykIrGF1XIpu+ILlaS/V9lZL
+ubhzEFnTIZd+50xx+7LSYK05qAvqFyFWhfFQDlnrzuBZ6brJFe+GnY+EgPbk6ZGQ
+3BebYhtF8GaV0nxvwuo77x/Py9auJ/GpsMiu/X1+mvoiBOv/2X/qkSsisRcOj/KK
+NFtY2PwByVS5uCbMiogziUwthDyC3+6WVwW6LLv3xLfHTjuCvjHIInNzktHCgKQ5
+ORAzI4JMPJ+GslWYHb4phowim57iaztXOoJwTdwJx4nLCgdNbOhdjsnvzqvHu7Ur
+TkXWStAmzOVyyghqpZXjFaH3pO3JLF+l+/+sKAIuvtd7u+Nxe5AW0wdeRlN8NwdC
+jNPElpzVmbUq4JUagEiuTDkHzsxHpFKVK7q4+63SM1N95R1NbdWhscdCb+ZAJzVc
+oyi3B43njTOQ5yOf+1CceWxG1bQVs5ZufpsMljq4Ui0/1lvh+wjChP4kqKOJ2qxq
+4RgqsahDYVvTH9w7jXbyLeiNdd8XM2w9U/t7y0Ff/9yi0GE44Za4rF2LN9d11TPA
+mRGunUHBcnWEvgJBQl9nJEiU0Zsnvgc/ubhPgXRR4Xq37Z0j4r7g1SgEEzwxA57d
+emyPxgcYxn/eR44/KJ4EBs+lVDR3veyJm+kXQ99b21/+jh5Xos1AnX5iItreGCc=
+-----END CERTIFICATE-----
+-----BEGIN CERTIFICATE-----
+MIICGzCCAaGgAwIBAgIQQdKd0XLq7qeAwSxs6S+HUjAKBggqhkjOPQQDAzBPMQsw
+CQYDVQQGEwJVUzEpMCcGA1UEChMgSW50ZXJuZXQgU2VjdXJpdHkgUmVzZWFyY2gg
+R3JvdXAxFTATBgNVBAMTDElTUkcgUm9vdCBYMjAeFw0yMDA5MDQwMDAwMDBaFw00
+MDA5MTcxNjAwMDBaME8xCzAJBgNVBAYTAlVTMSkwJwYDVQQKEyBJbnRlcm5ldCBT
+ZWN1cml0eSBSZXNlYXJjaCBHcm91cDEVMBMGA1UEAxMMSVNSRyBSb290IFgyMHYw
+EAYHKoZIzj0CAQYFK4EEACIDYgAEzZvVn4CDCuwJSvMWSj5cz3es3mcFDR0HttwW
++1qLFNvicWDEukWVEYmO6gbf9yoWHKS5xcUy4APgHoIYOIvXRdgKam7mAHf7AlF9
+ItgKbppbd9/w+kHsOdx1ymgHDB/qo0IwQDAOBgNVHQ8BAf8EBAMCAQYwDwYDVR0T
+AQH/BAUwAwEB/zAdBgNVHQ4EFgQUfEKWrt5LSDv6kviejM9ti6lyN5UwCgYIKoZI
+zj0EAwMDaAAwZQIwe3lORlCEwkSHRhtFcP9Ymd70/aTSVaYgLXTWNLxBo1BfASdW
+tL4ndQavEi51mI38AjEAi/V3bNTIZargCyzuFJ0nN6T5U6VR5CmD1/iQMVtCnwr1
+/q4AaOeMSQ+2b1tbFfLn
+-----END CERTIFICATE-----
+)PEM";
 
 // Consenti HTTP in chiaro solo per prove locali consapevoli.
 // Default: no.
@@ -80,8 +152,15 @@ static const bool CONSENTI_HTTP = false;
 static const uint8_t CANALE = 6;              // fisso: 1, 6 oppure 11
 static const int8_t  POTENZA_TX_QDBM = 44;    // unita' 0,25 dBm: 44 = 11 dBm
                                               // (ridotta; max tipico ~84 = 21 dBm)
-static const uint16_t INTERVALLO_BEACON_TU = 300;  // per nome: 300 TU ~ 307 ms
-                                                   // i tre nomi sono sfalsati di 1/3
+static const uint16_t INTERVALLO_BEACON_TU = 100;  // per nome: 100 TU ~ 102 ms,
+                                                   // intervallo standard di un AP.
+                                                   // I tre beacon partono in
+                                                   // sequenza ravvicinata a ogni
+                                                   // intervallo: la scansione del
+                                                   // telefono, che non riceve
+                                                   // risposte alle probe, li
+                                                   // intercetta insieme invece
+                                                   // di uno alla volta.
 
 // BSSID stabili, localmente amministrati (primo byte 0x02: unicast,
 // amministrazione locale), propri, mai di reti reali vicine.
@@ -113,15 +192,29 @@ static const bool AGGIORNA_ALL_AVVIO = true;     // finestra breve a ogni avvio
                                                  // false se pacchetto lungo precaricato
 static const uint32_t RITARDO_AVVIO_MS = 15000;  // prima emette, poi aggiorna
 static const uint32_t TIMEOUT_WIFI_MS  = 20000;
-static const uint32_t TIMEOUT_HTTP_MS  = 15000;
-static const uint32_t ATTESA_NTP_MS    = 8000;
+static const uint32_t TIMEOUT_HTTP_MS  = 30000;  // connessione, intestazioni
+                                                 // e stallo in lettura
+static const uint32_t ATTESA_NTP_MS    = 20000;  // NTP lento: senza data certa
+                                                 // anche la verifica TLS puo' fallire
 static const uint32_t INTERVALLO_RIPROVA_MS = 6UL * 60UL * 60UL * 1000UL;
+// Senza nessun pacchetto valido la macchina e' ancora in prova:
+// riprova ogni 10 minuti invece di restare ferma 6 ore.
+static const uint32_t INTERVALLO_RIPROVA_SENZA_PACCHETTO_MS = 10UL * 60UL * 1000UL;
 static const uint8_t  MAX_TENTATIVI_GIORNO = 4;
 
 // --- Pacchetto e memoria ---
 static const uint8_t  MAX_GIORNI_PACCHETTO = 31;
 static const size_t   MAX_BYTE_PACCHETTO   = 16384;
 static const bool FORMATTA_SE_MONTA_FALLISCE = true;  // solo primo uso / guasto FS
+
+// --- Display OLED integrato (scheda ESP32-C3 1,3" SH1106) ---
+// Pin e controller verificati sullo sketch LEAVE ME A THOUGHT
+// caricato sulla stessa scheda: U8g2, HW I2C, SDA GPIO5, SCL GPIO6.
+static const int OLED_SDA = 5;
+static const int OLED_SCL = 6;
+static const uint8_t OLED_CONTRASTO = 25;   // tenue (0-255), come LEAVE ME A THOUGHT
+static const int PIN_PULSANTE = 9;          // BOOT: riaccende il display
+static const uint32_t DISPLAY_ACCESO_MS = 120000;  // poi si spegne da solo
 
 // --- Segnalazione locale minima ---
 static const int PIN_LED = -1;          // -1 = nessun LED (default)
@@ -141,133 +234,8 @@ struct Giorno {
   String ssid[3];
 };
 
-static Giorno pacchetto[MAX_GIORNI_PACCHETTO];
-static uint8_t giorniPacchetto = 0;
-static bool pacchettoValido = false;
-
-static String ssidCorrenti[3];
-static char dataCorrente[11] = "";     // data della terzina emessa
-static char idCorrente[33] = "";
-static bool emetteNomiDiProva = true;
-static bool terzinaStantia = false;    // data emessa < oggi (solo seriale)
-
-static char ultimaDataNota[11] = "";   // persistita in LittleFS
-static bool orologioValido = false;
-
-static uint16_t sequenza[3] = {0, 0, 0};
-static uint8_t prossimoBeacon = 0;
-static uint32_t ultimoBeaconMs = 0;
-static uint32_t ultimoControlloMs = 0;
-static uint32_t ultimoTentativoMs = 0;
-static bool tentativoFatto = false;
-static uint8_t tentativiOggi = 0;
-static char dataTentativi[11] = "";
-static bool aggiornamentoInCorso = false;
-static uint32_t avvioMs = 0;
-
-static const char* FILE_PACCHETTO = "/pacchetto.json";
-static const char* FILE_PACCHETTO_TMP = "/pacchetto.tmp";
-static const char* FILE_PACCHETTO_BAK = "/pacchetto.bak";
-static const char* FILE_STATO = "/stato.txt";
-static const char* FILE_STATO_TMP = "/stato.tmp";
-
-// =====================================================================
-// 3. UTILITA' — date, UTF-8, validazione SSID
-// =====================================================================
-
-static bool annoBisestile(int a) {
-  return (a % 4 == 0 && a % 100 != 0) || (a % 400 == 0);
-}
-
-// Formato stretto AAAA-MM-GG, data reale.
-static bool dataValida(const char* s) {
-  if (!s || strlen(s) != 10 || s[4] != '-' || s[7] != '-') return false;
-  for (int i = 0; i < 10; i++) {
-    if (i == 4 || i == 7) continue;
-    if (s[i] < '0' || s[i] > '9') return false;
-  }
-  int anno = (s[0]-'0')*1000 + (s[1]-'0')*100 + (s[2]-'0')*10 + (s[3]-'0');
-  int mese = (s[5]-'0')*10 + (s[6]-'0');
-  int giorno = (s[8]-'0')*10 + (s[9]-'0');
-  if (anno < 2024 || anno > 2100 || mese < 1 || mese > 12) return false;
-  static const uint8_t giorniMese[12] =
-      {31,28,31,30,31,30,31,31,30,31,30,31};
-  int maxG = giorniMese[mese-1] + (mese == 2 && annoBisestile(anno) ? 1 : 0);
-  return giorno >= 1 && giorno <= maxG;
-}
-
-// UTF-8 stretto: niente overlong, niente surrogati, niente oltre
-// U+10FFFF, niente caratteri di controllo ne' DEL.
-static bool utf8Valido(const String& s) {
-  const uint8_t* p = (const uint8_t*)s.c_str();
-  size_t n = s.length(), i = 0;
-  while (i < n) {
-    uint8_t c = p[i];
-    if (c < 0x20 || c == 0x7F) return false;
-    if (c < 0x80) { i++; continue; }
-    uint32_t cp; size_t extra;
-    if ((c & 0xE0) == 0xC0)      { cp = c & 0x1F; extra = 1; if (cp < 2) return false; }
-    else if ((c & 0xF0) == 0xE0) { cp = c & 0x0F; extra = 2; }
-    else if ((c & 0xF8) == 0xF0) { cp = c & 0x07; extra = 3; }
-    else return false;
-    if (i + extra >= n) return false;  // sequenza troncata
-    for (size_t k = 1; k <= extra; k++) {
-      uint8_t cc = p[i + k];
-      if ((cc & 0xC0) != 0x80) return false;
-      cp = (cp << 6) | (cc & 0x3F);
-    }
-    if (extra == 2 && cp < 0x800) return false;
-    if (extra == 3 && cp < 0x10000) return false;
-    if (cp > 0x10FFFF) return false;
-    if (cp >= 0xD800 && cp <= 0xDFFF) return false;
-    i += extra + 1;
-  }
-  return i == n;
-}
-
-// Regola SSID: 1..32 BYTE UTF-8 (accentate = 2 byte), niente spazi
-// ai bordi, UTF-8 valido, niente controlli.
-static bool ssidValido(const String& s) {
-  size_t n = s.length();
-  if (n < 1 || n > 32) return false;
-  if (s[0] == ' ' || s[n-1] == ' ') return false;
-  return utf8Valido(s);
-}
-
-static bool idValido(const char* s) {
-  size_t n = strlen(s);
-  if (n > 32) return false;
-  for (size_t i = 0; i < n; i++) {
-    char c = s[i];
-    bool ok = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') ||
-              (c >= '0' && c <= '9') || c == '.' || c == '_' || c == '-';
-    if (!ok) return false;
-  }
-  return true;
-}
-
-static bool bssidValido(const uint8_t b[6]) {
-  // Unicast (bit0 = 0) e localmente amministrato (bit1 = 1), non nullo.
-  if (b[0] & 0x01) return false;
-  if (!(b[0] & 0x02)) return false;
-  bool tuttoZero = true;
-  for (int i = 0; i < 6; i++) if (b[i]) tuttoZero = false;
-  return !tuttoZero;
-}
-
-// =====================================================================
-// 4. PARSER JSON MINIMO DEL PACCHETTO (nessuna libreria esterna)
-//    Forma attesa: quella di prossimi.json generato dal repository:
-//    {"stato":"pronta","da":"2027-01-02","giorni":[
-//      {"data":"2027-01-02","id":"t001","frasi":["...","...","..."],
-//       "hash":"..."}, ... ]}
-//    Chiavi sconosciute ignorate (hash compreso); tutto il resto e'
-//    stretto: stato "pronta", 1..31 giorni, date reali senza duplicati,
-//    esattamente
-//    3 SSID validi e distinti per giorno. Se qualcosa non torna,
-//    l'intero pacchetto viene rifiutato e resta quello precedente.
-// =====================================================================
-
+// Parser JSON minimo: definito qui, prima di ogni funzione, per i
+// prototipi automatici dell'IDE Arduino (vedi sezione 4).
 struct Parser {
   const char* p;
   const char* fine;
@@ -412,6 +380,143 @@ struct Parser {
     return cifre && p > inizio;
   }
 };
+
+// Prototipi espliciti delle funzioni che usano i tipi qui sopra.
+static bool analizzaGiorno(Parser& ps, Giorno& g);
+static uint8_t analizzaPacchetto(const String& testo, Giorno* dest);
+
+static Giorno pacchetto[MAX_GIORNI_PACCHETTO];
+static uint8_t giorniPacchetto = 0;
+static bool pacchettoValido = false;
+
+static String ssidCorrenti[3];
+static char dataCorrente[11] = "";     // data della terzina emessa
+static char idCorrente[33] = "";
+static bool emetteNomiDiProva = true;
+static bool terzinaStantia = false;    // data emessa < oggi (solo seriale)
+
+static char ultimaDataNota[11] = "";   // persistita in LittleFS
+static bool orologioValido = false;
+
+static uint16_t sequenza[3] = {0, 0, 0};
+static uint32_t ultimoBeaconMs = 0;
+static uint32_t ultimoControlloMs = 0;
+static uint32_t ultimoTentativoMs = 0;
+static bool tentativoFatto = false;
+static uint8_t tentativiOggi = 0;
+static char dataTentativi[11] = "";
+static bool aggiornamentoInCorso = false;
+static uint32_t avvioMs = 0;
+static uint32_t displayAccesoFinoMs = 0;
+static bool pulsantePremutoPrima = false;
+
+static const char* FILE_PACCHETTO = "/pacchetto.json";
+static const char* FILE_PACCHETTO_TMP = "/pacchetto.tmp";
+static const char* FILE_PACCHETTO_BAK = "/pacchetto.bak";
+static const char* FILE_STATO = "/stato.txt";
+static const char* FILE_STATO_TMP = "/stato.tmp";
+
+// =====================================================================
+// 3. UTILITA' — date, UTF-8, validazione SSID
+// =====================================================================
+
+static bool annoBisestile(int a) {
+  return (a % 4 == 0 && a % 100 != 0) || (a % 400 == 0);
+}
+
+// Formato stretto AAAA-MM-GG, data reale.
+static bool dataValida(const char* s) {
+  if (!s || strlen(s) != 10 || s[4] != '-' || s[7] != '-') return false;
+  for (int i = 0; i < 10; i++) {
+    if (i == 4 || i == 7) continue;
+    if (s[i] < '0' || s[i] > '9') return false;
+  }
+  int anno = (s[0]-'0')*1000 + (s[1]-'0')*100 + (s[2]-'0')*10 + (s[3]-'0');
+  int mese = (s[5]-'0')*10 + (s[6]-'0');
+  int giorno = (s[8]-'0')*10 + (s[9]-'0');
+  if (anno < 2024 || anno > 2100 || mese < 1 || mese > 12) return false;
+  static const uint8_t giorniMese[12] =
+      {31,28,31,30,31,30,31,31,30,31,30,31};
+  int maxG = giorniMese[mese-1] + (mese == 2 && annoBisestile(anno) ? 1 : 0);
+  return giorno >= 1 && giorno <= maxG;
+}
+
+// UTF-8 stretto: niente overlong, niente surrogati, niente oltre
+// U+10FFFF, niente caratteri di controllo ne' DEL.
+static bool utf8Valido(const String& s) {
+  const uint8_t* p = (const uint8_t*)s.c_str();
+  size_t n = s.length(), i = 0;
+  while (i < n) {
+    uint8_t c = p[i];
+    if (c < 0x20 || c == 0x7F) return false;
+    if (c < 0x80) { i++; continue; }
+    uint32_t cp; size_t extra;
+    if ((c & 0xE0) == 0xC0)      { cp = c & 0x1F; extra = 1; if (cp < 2) return false; }
+    else if ((c & 0xF0) == 0xE0) { cp = c & 0x0F; extra = 2; }
+    else if ((c & 0xF8) == 0xF0) { cp = c & 0x07; extra = 3; }
+    else return false;
+    if (i + extra >= n) return false;  // sequenza troncata
+    for (size_t k = 1; k <= extra; k++) {
+      uint8_t cc = p[i + k];
+      if ((cc & 0xC0) != 0x80) return false;
+      cp = (cp << 6) | (cc & 0x3F);
+    }
+    if (extra == 2 && cp < 0x800) return false;
+    if (extra == 3 && cp < 0x10000) return false;
+    if (cp > 0x10FFFF) return false;
+    if (cp >= 0xD800 && cp <= 0xDFFF) return false;
+    i += extra + 1;
+  }
+  return i == n;
+}
+
+// Regola SSID: 1..32 BYTE UTF-8 (accentate = 2 byte), niente spazi
+// ai bordi, UTF-8 valido, niente controlli.
+static bool ssidValido(const String& s) {
+  size_t n = s.length();
+  if (n < 1 || n > 32) return false;
+  if (s[0] == ' ' || s[n-1] == ' ') return false;
+  return utf8Valido(s);
+}
+
+static bool idValido(const char* s) {
+  size_t n = strlen(s);
+  if (n > 32) return false;
+  for (size_t i = 0; i < n; i++) {
+    char c = s[i];
+    bool ok = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') ||
+              (c >= '0' && c <= '9') || c == '.' || c == '_' || c == '-';
+    if (!ok) return false;
+  }
+  return true;
+}
+
+static bool bssidValido(const uint8_t b[6]) {
+  // Unicast (bit0 = 0) e localmente amministrato (bit1 = 1), non nullo.
+  if (b[0] & 0x01) return false;
+  if (!(b[0] & 0x02)) return false;
+  bool tuttoZero = true;
+  for (int i = 0; i < 6; i++) if (b[i]) tuttoZero = false;
+  return !tuttoZero;
+}
+
+// =====================================================================
+// 4. PARSER JSON MINIMO DEL PACCHETTO (nessuna libreria esterna)
+//    La struttura Parser e' definita nella sezione 2, prima di ogni
+//    funzione: l'IDE Arduino genera i prototipi automatici prima della
+//    prima funzione e i tipi usati nelle firme devono gia' esistere li'
+//    (senza questo, errore: 'Parser' was not declared in this scope).
+//    Forma attesa: quella di prossimi.json generato dal repository:
+//    {"stato":"pronta","da":"2027-01-02","giorni":[
+//      {"data":"2027-01-02","id":"t001","frasi":["...","...","..."],
+//       "hash":"..."}, ... ]}
+//    Chiavi sconosciute ignorate (hash compreso); tutto il resto e'
+//    stretto: stato "pronta", 1..31 giorni, date reali senza duplicati,
+//    esattamente
+//    3 SSID validi e distinti per giorno. Se qualcosa non torna,
+//    l'intero pacchetto viene rifiutato e resta quello precedente.
+// =====================================================================
+
 
 static bool analizzaGiorno(Parser& ps, Giorno& g) {
   g.data[0] = '\0';
@@ -850,7 +955,37 @@ static void lampeggia(uint8_t volte) {
   }
 }
 
-static bool scaricaPacchetto(String& out) {
+// Cattura limitata del corpo HTTP per HTTPClient::writeToStream().
+// writeToStream() conosce Content-Length e codifica chunked e si
+// ferma a fine corpo anche se il server tiene aperta la connessione
+// (keep-alive). Il vecchio ciclo manuale su getStreamPtr() invece
+// restava in attesa di altri byte dopo aver gia' letto tutto il
+// pacchetto, fino al "timeout in lettura": pacchetto scaricato e
+// buttato via. Prova hardware 2027-01-01: WiFi e NTP a posto,
+// prossimi.json da 4114 byte con Content-Length, timeout in lettura.
+class CatturaPacchetto : public Stream {
+ public:
+  String testo;
+  bool oltreTetto = false;
+
+  size_t write(uint8_t b) override { return write(&b, 1); }
+
+  size_t write(const uint8_t* buf, size_t dim) override {
+    if (testo.length() + dim > MAX_BYTE_PACCHETTO) {
+      oltreTetto = true;
+      return 0;
+    }
+    for (size_t i = 0; i < dim; i++) testo += (char)buf[i];
+    return dim;
+  }
+
+  int available() override { return 0; }
+  int read() override { return -1; }
+  int peek() override { return -1; }
+  void flush() override {}
+};
+
+static bool scaricaPacchettoTentativo(String& out) {
   WiFiClientSecure clientSicuro;
   WiFiClient clientChiaro;
   HTTPClient http;
@@ -861,6 +996,7 @@ static bool scaricaPacchetto(String& out) {
     clientSicuro.setTimeout(TIMEOUT_HTTP_MS / 1000);
     iniziato = http.begin(clientSicuro, URL_PACCHETTO);
   } else {
+    clientChiaro.setTimeout(TIMEOUT_HTTP_MS / 1000);
     iniziato = http.begin(clientChiaro, URL_PACCHETTO);
   }
   if (!iniziato) {
@@ -868,53 +1004,75 @@ static bool scaricaPacchetto(String& out) {
     return false;
   }
   http.setTimeout(TIMEOUT_HTTP_MS);
+  http.setConnectTimeout(TIMEOUT_HTTP_MS);
+  http.setReuse(false);
+  http.setFollowRedirects(HTTPC_STRICT_FOLLOW_REDIRECTS);
+  http.addHeader("Connection", "close");
   http.setUserAgent("UNADDRESSED/1 (ESP32-C3)");
+  uint32_t inizio = millis();
   int codice = http.GET();
   if (codice != HTTP_CODE_OK) {
-    Serial.printf("[aggiornamento] HTTP %d, pacchetto non scaricato\n", codice);
+    Serial.printf("[aggiornamento] HTTP %d (%s) dopo %lu ms, "
+                  "pacchetto non scaricato\n",
+                  codice, http.errorToString(codice).c_str(),
+                  (unsigned long)(millis() - inizio));
     http.end();
     return false;
   }
-  int dichiarato = http.getSize();
+  int dichiarato = http.getSize();  // -1 se chunked o non dichiarato
+  Serial.printf("[aggiornamento] HTTP 200, byte dichiarati: %d\n", dichiarato);
   if (dichiarato > (int)MAX_BYTE_PACCHETTO) {
     Serial.println("[aggiornamento] pacchetto troppo grande, rifiutato");
     http.end();
     return false;
   }
-  WiFiClient* flusso = http.getStreamPtr();
-  if (!flusso) { http.end(); return false; }
-  out = "";
-  if (dichiarato > 0) out.reserve((size_t)dichiarato);
-  uint32_t inizio = millis();
-  uint8_t buf[512];
-  while (http.connected() || flusso->available()) {
-    size_t disponibili = flusso->available();
-    if (disponibili == 0) {
-      if (millis() - inizio > TIMEOUT_HTTP_MS) {
-        Serial.println("[aggiornamento] timeout in lettura");
-        http.end();
-        return false;
-      }
-      delay(10);
-      continue;
-    }
-    size_t daLeggere = disponibili > sizeof(buf) ? sizeof(buf) : disponibili;
-    int letti = flusso->read(buf, daLeggere);
-    if (letti <= 0) { delay(10); continue; }
-    for (int i = 0; i < letti; i++) out += (char)buf[i];
-    if (out.length() > MAX_BYTE_PACCHETTO) {
-      Serial.println("[aggiornamento] pacchetto oltre il tetto, rifiutato");
-      http.end();
-      return false;
-    }
-    inizio = millis();
-  }
+
+  CatturaPacchetto cattura;
+  cattura.testo.reserve(dichiarato > 0 ? (size_t)dichiarato : 4096);
+  int scritti = http.writeToStream(&cattura);
+  uint32_t durata = millis() - inizio;
   http.end();
-  if (dichiarato > 0 && (int)out.length() != dichiarato) {
-    Serial.println("[aggiornamento] lunghezza non coerente, rifiutato");
+
+  if (cattura.oltreTetto) {
+    Serial.println("[aggiornamento] pacchetto oltre il tetto, rifiutato");
     return false;
   }
-  return out.length() > 0;
+  if (scritti < 0) {
+    Serial.printf("[aggiornamento] lettura HTTP fallita: %d (%s), "
+                  "byte ricevuti %u in %lu ms\n",
+                  scritti, http.errorToString(scritti).c_str(),
+                  (unsigned)cattura.testo.length(),
+                  (unsigned long)durata);
+    return false;
+  }
+  if (dichiarato > 0 && (int)cattura.testo.length() != dichiarato) {
+    Serial.printf("[aggiornamento] lunghezza non coerente: %u byte "
+                  "ricevuti, %d dichiarati, rifiutato\n",
+                  (unsigned)cattura.testo.length(), dichiarato);
+    return false;
+  }
+  if (cattura.testo.length() == 0) {
+    Serial.println("[aggiornamento] corpo HTTP vuoto, rifiutato");
+    return false;
+  }
+  Serial.printf("[aggiornamento] scaricati %u byte in %lu ms\n",
+                (unsigned)cattura.testo.length(),
+                (unsigned long)durata);
+  out = cattura.testo;
+  return true;
+}
+
+// Due tentativi nella stessa finestra: un intoppo transitorio di
+// rete/TLS non deve rimandare tutto alla riprova successiva.
+static bool scaricaPacchetto(String& out) {
+  for (uint8_t tentativo = 1; tentativo <= 2; tentativo++) {
+    if (scaricaPacchettoTentativo(out)) return true;
+    if (tentativo < 2) {
+      Serial.println("[aggiornamento] riprovo lo scaricamento tra 2 s");
+      delay(2000);
+    }
+  }
+  return false;
 }
 
 // Ritorna true se alla fine la macchina ha data certa e pacchetto
@@ -934,7 +1092,10 @@ static bool finestraAggiornamento() {
   uint32_t inizio = millis();
   while (WiFi.status() != WL_CONNECTED) {
     if (millis() - inizio > TIMEOUT_WIFI_MS) {
-      Serial.println("[aggiornamento] WiFi conosciuta non raggiunta");
+      Serial.printf("[aggiornamento] WiFi conosciuta non raggiunta "
+                    "(stato WiFi %d: controllare rete 2,4 GHz, "
+                    "SSID/password, WPA2 o WPA2/WPA3)\n",
+                    (int)WiFi.status());
       WiFi.disconnect(false, false);
       applicaRadioBeacon();
       aggiornamentoInCorso = false;
@@ -943,6 +1104,9 @@ static bool finestraAggiornamento() {
     }
     delay(100);
   }
+
+  Serial.printf("[aggiornamento] WiFi connessa, IP %s, canale %d\n",
+                WiFi.localIP().toString().c_str(), WiFi.channel());
 
   // Data certa via NTP (il fuso e' gia' impostato in setup).
   configTzTime(FUSO_ORARIO, "pool.ntp.org", "time.google.com");
@@ -997,6 +1161,9 @@ static bool finestraAggiornamento() {
 static bool aggiornamentoDovuto() {
   if (!configurazionePronta()) return false;
   uint32_t oraMs = millis();
+  uint32_t intervalloRiprova = pacchettoValido
+      ? INTERVALLO_RIPROVA_MS
+      : INTERVALLO_RIPROVA_SENZA_PACCHETTO_MS;
 
   if (AGGIORNA_ALL_AVVIO && !tentativoFatto &&
       oraMs - avvioMs >= RITARDO_AVVIO_MS) {
@@ -1019,13 +1186,13 @@ static bool aggiornamentoDovuto() {
       if (dopoOraFissata && !pacchettoCopreOggi() &&
           tentativiOggi < MAX_TENTATIVI_GIORNO &&
           (!tentativoFatto ||
-           oraMs - ultimoTentativoMs >= INTERVALLO_RIPROVA_MS)) {
+           oraMs - ultimoTentativoMs >= intervalloRiprova)) {
         return true;
       }
       // Anche con pacchetto che copre oggi, all'ora fissata si
       // rinnova una volta per avere i giorni prossimi freschi.
       if (dopoOraFissata && tentativiOggi == 0 && tentativoFatto &&
-          oraMs - ultimoTentativoMs >= INTERVALLO_RIPROVA_MS) {
+          oraMs - ultimoTentativoMs >= intervalloRiprova) {
         return true;
       }
     }
@@ -1040,15 +1207,57 @@ static bool aggiornamentoDovuto() {
     tentativiOggi = 0;
   }
   if (tentativoFatto && tentativiOggi < MAX_TENTATIVI_GIORNO &&
-      oraMs - ultimoTentativoMs >= INTERVALLO_RIPROVA_MS) {
+      oraMs - ultimoTentativoMs >= intervalloRiprova) {
     return true;
   }
   return false;
 }
 
 // =====================================================================
-// 9. INFORMAZIONI LOCALI (seriale soltanto: niente frasi su display)
+// 9. INFORMAZIONI LOCALI (seriale e display: niente frasi su display)
 // =====================================================================
+
+#if DISPLAY_OLED
+static U8G2_SH1106_128X64_NONAME_F_HW_I2C display(U8G2_R0, U8X8_PIN_NONE);
+#endif
+
+// Solo informazione di macchina, estremamente minimale: nome,
+// stato, canale, data. Le frasi non compaiono mai qui.
+static void mostraInfoMacchina() {
+#if DISPLAY_OLED
+  char riga[32];
+  display.clearBuffer();
+  display.setFont(u8g2_font_helvR10_tf);
+  display.drawStr(0, 14, "UNADDRESSED");
+  display.setFont(u8g2_font_helvR08_tf);
+  if (emetteNomiDiProva) {
+    display.drawStr(0, 32, EMETTI_NOMI_DI_PROVA ? "emette: prova" : "emette: silenzio");
+  } else {
+    display.drawStr(0, 32, terzinaStantia ? "emette: stantia" : "emette");
+  }
+  snprintf(riga, sizeof(riga), "canale %u", CANALE);
+  display.drawStr(0, 46, riga);
+  display.drawStr(0, 60, dataCorrente[0] ? dataCorrente : "in attesa");
+  display.sendBuffer();
+#endif
+  displayAccesoFinoMs = millis() + DISPLAY_ACCESO_MS;
+}
+
+static void spegniDisplay() {
+#if DISPLAY_OLED
+  display.clearBuffer();
+  display.sendBuffer();
+  display.setPowerSave(1);
+#endif
+  displayAccesoFinoMs = 0;
+}
+
+static void accendiDisplay() {
+#if DISPLAY_OLED
+  display.setPowerSave(0);
+#endif
+  mostraInfoMacchina();
+}
 
 static void stampaStato() {
   char oggi[11];
@@ -1093,6 +1302,12 @@ static void stampaStato() {
 
 void setup() {
   Serial.begin(VELOCITA_SERIALE);
+  // Con USB CDC nativa l'enumerazione puo' richiedere un istante:
+  // aspetta al massimo 1,5 s, poi la macchina parte comunque.
+  {
+    uint32_t inizioSeriale = millis();
+    while (!Serial && millis() - inizioSeriale < 1500) delay(10);
+  }
   delay(300);
   avvioMs = millis();
   Serial.println();
@@ -1102,6 +1317,13 @@ void setup() {
     pinMode(PIN_LED, OUTPUT);
     digitalWrite(PIN_LED, LED_ATTIVO_BASSO ? HIGH : LOW);
   }
+
+#if DISPLAY_OLED
+  pinMode(PIN_PULSANTE, INPUT_PULLUP);
+  Wire.begin(OLED_SDA, OLED_SCL);
+  display.begin();
+  display.setContrast(OLED_CONTRASTO);
+#endif
 
   // Controllo BSSID: se anche uno solo e' sbagliato, non emettere
   // identita' radio non proprie. Meglio fermi che impersonare.
@@ -1137,12 +1359,23 @@ void setup() {
 
   scegliTerzina();
   stampaStato();
+  mostraInfoMacchina();   // poi si spegne da solo: pulsante BOOT per rivederlo
   ultimoBeaconMs = millis();
   ultimoControlloMs = millis();
 }
 
 void loop() {
   uint32_t oraMs = millis();
+
+#if DISPLAY_OLED
+  // Pulsante BOOT: riaccende l'informazione di macchina per poco.
+  bool premuto = digitalRead(PIN_PULSANTE) == LOW;
+  if (premuto && !pulsantePremutoPrima) accendiDisplay();
+  pulsantePremutoPrima = premuto;
+  if (displayAccesoFinoMs != 0 && (int32_t)(oraMs - displayAccesoFinoMs) >= 0) {
+    spegniDisplay();
+  }
+#endif
 
   // Comandi seriali minimi di manutenzione.
   while (Serial.available() > 0) {
@@ -1154,18 +1387,24 @@ void loop() {
         tentativiOggi++;
         finestraAggiornamento();
         stampaStato();
+        if (displayAccesoFinoMs != 0) mostraInfoMacchina();
       }
     }
   }
 
   if (!aggiornamentoInCorso) {
-    // Beacon sfalsati: un nome ogni INTERVALLO/3, a rotazione.
-    uint32_t passoMs = (uint32_t)INTERVALLO_BEACON_TU * 1024UL / 1000UL / 3UL;
-    if (passoMs < 30) passoMs = 30;
-    if (oraMs - ultimoBeaconMs >= passoMs) {
+    // Tre beacon in sequenza ravvicinata a ogni intervallo dichiarato.
+    // Prova hardware 2027-01-01: a 30 cm, con intervallo 300 TU e nomi
+    // sfalsati di 1/3, Android li mostrava intermittenti e quasi mai
+    // insieme: la scansione attiva non riceve risposte alle probe e
+    // nella breve sosta sul canale intercettava un nome alla volta.
+    // Sequenza ravvicinata + intervallo standard 100 TU: se il telefono
+    // e' sul canale in quel momento, li vede tutti e tre.
+    uint32_t intervalloMs = (uint32_t)INTERVALLO_BEACON_TU * 1024UL / 1000UL;
+    if (intervalloMs < 30) intervalloMs = 30;
+    if (oraMs - ultimoBeaconMs >= intervalloMs) {
       ultimoBeaconMs = oraMs;
-      inviaBeacon(prossimoBeacon);
-      prossimoBeacon = (prossimoBeacon + 1) % 3;
+      for (uint8_t i = 0; i < 3; i++) inviaBeacon(i);
     }
 
     // Controlli lenti: cambio giorno e finestra di aggiornamento.
@@ -1178,10 +1417,13 @@ void loop() {
         Serial.printf("[giorno] terzina cambiata: %s (%s)\n",
                       dataCorrente, idCorrente);
         stampaStato();
+        if (displayAccesoFinoMs != 0) mostraInfoMacchina();
       }
       if (aggiornamentoDovuto()) {
         tentativiOggi++;
         finestraAggiornamento();
+        stampaStato();
+        if (displayAccesoFinoMs != 0) mostraInfoMacchina();
       }
     }
   }

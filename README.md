@@ -21,15 +21,16 @@ in silenzio, senza rimandare indietro niente. Se in archivio non ci sono
 frasi, l'automatismo non inventa niente e resta tutto fermo in attesa,
 che mi sembra più onesto.
 
-Per ora l'archivio è vuoto. Sto ancora provando la scheda a casa, guardando
-come i nomi compaiono sui telefoni, quanto restano, in che ordine si
-mettono, cose così. Le prime frasi entreranno quando mi sembreranno giuste,
-non prima.
+Le prime terzine sono entrate in archivio il 1 gennaio 2027 e la scheda
+a casa emette gia' le frasi del giorno, in mezzo ai nomi dei router.
+Resta una cosa in prova, da guardare per qualche giorno: come i nomi
+compaiono sui telefoni, quanto restano, in che ordine si mettono.
 
 Chi vuole capire come scelgo le frasi può guardare `direzione.md`, dove
 tengo la direzione del momento e le parole da usare o da evitare. Nella
-cartella `firmware` c'è lo sketch della scheda, senza display: la parte
-che conta deve stare nella lista delle reti, non su uno schermo attaccato
-alla macchina.
+cartella `firmware` c'è lo sketch della scheda. La scheda ha un piccolo
+display suo, ma lì ci stanno solo le informazioni della macchina e dopo
+poco si spegne da solo: la parte che conta deve stare nella lista delle
+reti, non su uno schermo attaccato alla macchina.
 
 Guido D'Apuzzo (Nymorix)

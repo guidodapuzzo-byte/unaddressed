@@ -4,25 +4,25 @@ Sketch Arduino per ESP32-C3: `unaddressed/unaddressed.ino`.
 Prima versione da banco, non ancora provata su scheda reale ne'
 compilata con il core Arduino-ESP32 (vedi "Verifiche fatte e limiti").
 
-## Decisione sul TFT: superfluo, nessun codice display
+## Decisione sul display: TFT superfluo, OLED integrato solo macchina
 
-Il TFT 1.8" non e' incluso, nemmeno come opzione a tempo di
-compilazione. Motivi:
+Il TFT 1.8" resta fuori. La scheda disponibile pero' ha gia' un OLED
+integrato da 1,3" e Guido ha chiesto di sfruttarla: controller
+**SH1106 128x64**, libreria **U8g2** (HW I2C), **SDA su GPIO5, SCL su
+GPIO6**, pulsante BOOT su GPIO9 — verificati sullo sketch
+LEAVE ME A THOUGHT gia' caricato su quella stessa scheda, non dalla
+pagina del venditore (che non dichiarava controller ne' risoluzione).
 
-- l'opera sta nella lista WiFi del telefono; un display sulla macchina
-  la chiuderebbe in didascalia e sposterebbe lo sguardo dai nomi
-  all'oggetto;
-- le informazioni di manutenzione (data, terzina emessa, stantio,
-  ultimo pacchetto) stanno sulla seriale, che in pubblico non esiste;
-- ogni variante TFT aggiunge libreria, pin, cablaggio e una seconda
-  superficie da mantenere, contro la richiesta di macchina minima;
-- il codice opzionale spento resta comunque codice da verificare:
-  meglio niente, dichiarato, che un ramo mai provato.
-
-Se un giorno servira' una faccia privata di manutenzione, sara' una
-variante separata e consapevole, non un fronzolo di questa. Al suo
-posto: seriale (comandi `i` = stato, `u` = aggiorna ora) e un LED
-opzionale spento di default (`PIN_LED = -1`).
+L'OLED mostra solo informazione di macchina, estremamente minimale:
+nome, stato di emissione (emette / prova / silenzio / stantia), canale,
+data. **Mai le frasi**: la riflessione e la poetica stanno negli SSID
+emanati, nella lista WiFi del telefono; un display che mostrasse le
+frasi chiuderebbe l'opera in didascalia. Contrasto tenue (25), il
+display si spegne da solo dopo 2 minuti e si riaccende col pulsante
+BOOT: in pubblico la macchina resta senza faccia. Con
+`DISPLAY_OLED 0` lo sketch torna senza display e senza U8g2,
+manutenzione solo via seriale (comandi `i` = stato, `u` = aggiorna
+ora) e LED opzionale spento di default.
 
 ## Come funziona
 
@@ -33,7 +33,11 @@ opzionale spento di default (`PIN_LED = -1`).
    interfaccia STA scollegata: tre SSID, tre BSSID stabili
    localmente amministrati (`02:55:4E:41:44:01/02/03`), stesso canale
    fisso (default 6), potenza ridotta (default 11 dBm), intervallo
-   dichiarato 300 TU per nome (~307 ms), sfalsati di un terzo.
+   dichiarato 100 TU per nome (~102 ms, standard di un access point),
+   tre beacon in sequenza ravvicinata a ogni intervallo. Taratura
+   2027-01-01 dopo prova hardware a 30 cm: con 300 TU sfalsati Android
+   mostrava i nomi intermittenti e quasi mai insieme, perche' senza
+   risposte alle probe la scansione intercettava un nome alla volta.
    Sicurezza dichiarata RSN WPA2-PSK/CCMP: lucchetto nella lista,
    nessuna rete vera dietro, nessuna password puo' riuscire.
    Nessuna risposta alle probe request, niente modo promiscuo,
@@ -113,13 +117,16 @@ locale e non entra nel repository.
 |---|---|
 | `WIFI_SSID`, `WIFI_PASSWORD` | WiFi conosciuta per la finestra di aggiornamento |
 | `URL_PACCHETTO` | URL HTTPS pubblico del pacchetto JSON |
-| `CA_RADICE_PEM` | Certificato radice PEM dell'host; finche' e' vuoto lo scaricamento HTTPS e' rifiutato (niente `setInsecure` silenzioso) |
+| `CA_RADICE_PEM` | Gia' inserite le radici pubbliche ISRG Root X1 + X2 (Let's Encrypt) per `raw.githubusercontent.com`; aggiornarle se la catena ruota (niente `setInsecure` silenzioso) |
 | `CANALE` | 1, 6 o 11, il meno affollato nel luogo; poi fisso |
 | `POTENZA_TX_QDBM` | Potenza in unita' da 0,25 dBm (default 44 = 11 dBm): raggio come soglia formale, da tarare sul luogo |
 | `BSSID` | Gia' propri e localmente amministrati; cambiarli solo consapevolmente |
 | `EMETTI_NOMI_DI_PROVA` | `true` per il banco; decidere prima di un luogo vero |
 | `AGGIORNA_ALL_AVVIO` | `false` se il pacchetto e' precaricato lungo e nel luogo non c'e' WiFi conosciuta |
 | `ORA_AGGIORNAMENTO`, `MINUTO_AGGIORNAMENTO` | Default 04:17 Europe/Rome |
+| `DISPLAY_OLED` | 1 = OLED integrato solo info macchina (default), 0 = nessun display |
+| `OLED_SDA`, `OLED_SCL`, `PIN_PULSANTE` | GPIO5, GPIO6, GPIO9 sulla scheda disponibile; cambiare solo con scheda diversa |
+| `OLED_CONTRASTO`, `DISPLAY_ACCESO_MS` | Contrasto tenue (25) e spegnimento automatico (2 minuti) |
 | `PIN_LED`, `LED_ATTIVO_BASSO` | Solo se si vuole un LED di stato (default nessuno) |
 
 Finche' credenziali o URL restano segnaposto, la finestra di
@@ -128,28 +135,34 @@ nomi di prova. `CONSENTI_HTTP` resta `false` salvo prove locali
 consapevoli.
 
 Impostazioni scheda in Arduino IDE: ESP32-C3 (es. "ESP32C3 Dev
-Module"), schema di partizione **con filesystem** (LittleFS),
-"USB CDC On Boot" secondo la scheda se la seriale passa da USB.
-Al primo avvio `LittleFS.begin(true)` formatta la partizione
-filesystem se non e' montabile.
+Module"), schema di partizione **con filesystem** (LittleFS) — lo
+sketch LEAVE ME A THOUGHT sulla stessa scheda usa LittleFS senza
+partizione dichiarata nel codice, quindi schema di default con
+filesystem — "USB CDC On Boot" **Enabled** (verificato: senza, il monitor
+seriale via USB resta vuoto). Libreria U8g2 richiesta se `DISPLAY_OLED 1`. Al primo avvio
+`LittleFS.begin(true)` formatta la partizione filesystem se non e'
+montabile.
 
 ## Verifiche fatte e limiti dichiarati
 
-- **Non compilato con Arduino-ESP32, non provato su hardware.**
-  Compilato e testato su host con mock delle API Arduino/ESP-IDF
+- **Verificato sulla macchina il 1 gennaio 2027.** Sketch compilato
+  e caricato sulla scheda ESP32-C3 con OLED SH1106: nomi di prova e
+  poi terzina vera in lista WiFi Android con lucchetto, OLED con sole
+  informazioni di macchina e spegnimento dopo 2 minuti, scaricamento
+  HTTPS del pacchetto di 14 giorni da questo repository e cambio
+  terzina. Resta da osservare iOS e la stabilita' su piu' giorni.
+  Prima, compilato e testato su host con mock delle API Arduino/ESP-IDF
   (`g++ -std=c++17 -Wall -Wextra`, nessun warning): parser del
   pacchetto (accenti, escape `\u`, rifiuti: stato non pronta, data
   impossibile, duplicati, 33 byte, spazi ai bordi, surrogati
   spaiati, residui), validazione UTF-8/byte, struttura del frame
   beacon (broadcast, SA/BSSID, intervallo, capacita' con Privacy,
   IE SSID, RSN WPA2-PSK in coda, sequenza che incrementa).
-- **Prima cosa da verificare sul banco:** che
-  `esp_wifi_80211_tx(WIFI_IF_STA, ...)` trasmetta davvero con la STA
-  scollegata sulla versione di core installata, e che Android/iOS
-  mostrino i tre nomi con lucchetto, con quale stabilita' e ordine,
-  e che cosa succede al tocco. Se l'interfaccia STA rifiutasse i
-  frame, va ripensata la radio senza creare un softAP vero (che
-  risponderebbe alle probe e diventerebbe un servizio).
+- `esp_wifi_80211_tx(WIFI_IF_STA, ...)` trasmette con la STA
+  scollegata sul core installato (verificato 1 gennaio 2027):
+  Android mostra i tre nomi con lucchetto, insieme per lunghi tratti
+  a 30 cm e a circa 3 m, con qualche caduta tra scansioni. iOS
+  ancora da osservare.
 - Senza risposte alle probe la scoperta puo' essere piu' lenta o
   irregolare in lista: e' il prezzo dichiarato di "emette e non
   ascolta", da osservare dal vivo prima di correggerlo.
@@ -178,6 +191,6 @@ filesystem se non e' montabile.
    al tocco (richiesta password, nessuna riuscita) per una sera;
    verificare che le reti domestiche non ne risentano.
 3. Tarare canale e potenza sul luogo (raggio = soglia formale).
-4. Solo dopo: credenziali locali, URL e CA reali, pacchetto di
-   prova servito in HTTPS, verifica finestra e fallback staccando
-   la rete. GitHub e terzine vere per ultimi.
+4. Solo dopo: credenziali solo nella copia locale (CA gia' nello
+   sketch), verifica finestra di aggiornamento e fallback staccando
+   la rete.
