@@ -1,8 +1,9 @@
 # UNADDRESSED — firmware
 
 Sketch Arduino per ESP32-C3: `unaddressed/unaddressed.ino`.
-Prima versione da banco, non ancora provata su scheda reale ne'
-compilata con il core Arduino-ESP32 (vedi "Verifiche fatte e limiti").
+Versione verificata sulla scheda reale il 1 gennaio 2027 (vedi
+"Verifiche fatte e limiti"). Credenziali WiFi solo segnaposto:
+i valori veri stanno solo in una copia locale personale.
 
 ## Decisione sul display: TFT superfluo, OLED integrato solo macchina
 
