@@ -1,0 +1,5 @@
+{
+  "versione": 1,
+  "nota": "Solo terzine approvate da Guido. Ogni terzina: id stabile mai riusato, tre frasi, ognuna al massimo 32 byte UTF-8. Le candidate in sedimentazione restano fuori dal repository. Al momento l'archivio è vuoto: nessuna frase approvata.",
+  "terzine": []
+}

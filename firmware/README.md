@@ -1,0 +1,183 @@
+# UNADDRESSED — firmware
+
+Sketch Arduino per ESP32-C3: `unaddressed/unaddressed.ino`.
+Prima versione da banco, non ancora provata su scheda reale ne'
+compilata con il core Arduino-ESP32 (vedi "Verifiche fatte e limiti").
+
+## Decisione sul TFT: superfluo, nessun codice display
+
+Il TFT 1.8" non e' incluso, nemmeno come opzione a tempo di
+compilazione. Motivi:
+
+- l'opera sta nella lista WiFi del telefono; un display sulla macchina
+  la chiuderebbe in didascalia e sposterebbe lo sguardo dai nomi
+  all'oggetto;
+- le informazioni di manutenzione (data, terzina emessa, stantio,
+  ultimo pacchetto) stanno sulla seriale, che in pubblico non esiste;
+- ogni variante TFT aggiunge libreria, pin, cablaggio e una seconda
+  superficie da mantenere, contro la richiesta di macchina minima;
+- il codice opzionale spento resta comunque codice da verificare:
+  meglio niente, dichiarato, che un ramo mai provato.
+
+Se un giorno servira' una faccia privata di manutenzione, sara' una
+variante separata e consapevole, non un fronzolo di questa. Al suo
+posto: seriale (comandi `i` = stato, `u` = aggiorna ora) e un LED
+opzionale spento di default (`PIN_LED = -1`).
+
+## Come funziona
+
+1. All'avvio carica da LittleFS l'ultimo pacchetto valido e l'ultima
+   data nota, sceglie la terzina e comincia subito a emettere:
+   la presenza non aspetta la rete.
+2. Emette tre beacon 802.11 grezzi con `esp_wifi_80211_tx` su
+   interfaccia STA scollegata: tre SSID, tre BSSID stabili
+   localmente amministrati (`02:55:4E:41:44:01/02/03`), stesso canale
+   fisso (default 6), potenza ridotta (default 11 dBm), intervallo
+   dichiarato 300 TU per nome (~307 ms), sfalsati di un terzo.
+   Sicurezza dichiarata RSN WPA2-PSK/CCMP: lucchetto nella lista,
+   nessuna rete vera dietro, nessuna password puo' riuscire.
+   Nessuna risposta alle probe request, niente modo promiscuo,
+   nessuna raccolta di MAC o presenze: emette e non ascolta.
+3. Finestra breve di aggiornamento: all'avvio (dopo ~15–20 s, se
+   `AGGIORNA_ALL_AVVIO`) e ogni giorno alle 04:17 Europe/Rome, con
+   riprove distanziate (6 ore, massimo 4 al giorno) se il pacchetto
+   non copre oggi. Durante la finestra i beacon sono in pausa:
+   interruzione di secondi o, se la WiFi non risponde, fino al
+   timeout (20 s). Nella finestra: connessione STA alla WiFi
+   conosciuta, data via NTP, scaricamento HTTPS del pacchetto con
+   verifica del certificato radice, validazione completa,
+   salvataggio in LittleFS (temporaneo, rilettura, rotazione con
+   copia `.bak`), scollegamento, canale e potenza riapplicati.
+4. Scelta del giorno: giorno esatto nel pacchetto; se manca,
+   l'ultimo giorno passato (stantio segnalato solo in seriale);
+   mai un giorno futuro anticipato. Senza data certa (niente NTP,
+   niente RTC): ultima data nota persistita, altrimenti primo
+   giorno del pacchetto. Il cambio terzina avviene da solo a
+   mezzanotte locale se il pacchetto copre i giorni prossimi.
+5. Fallimento di rete o scaricamento: resta il pacchetto precedente.
+   Pacchetto scaricato non valido: rifiutato intero, resta il
+   precedente. La presenza non sparisce per un fetch fallito.
+
+### Fallback senza pacchetto: nomi di prova dichiarati
+
+Nessuna terzina e' ancora approvata, quindi il firmware non contiene
+frasi poetiche di riserva. Senza nessun pacchetto valido emette
+`UNADDRESSED TEST 1/2/3`: nomi che dichiarano in chiaro lo stato di
+prova, cosi' la macchina si puo' verificare in lista senza fingere
+l'opera. Con `EMETTI_NOMI_DI_PROVA = false` invece tace finche' non
+ha un pacchetto valido. I nomi di prova non vanno presentati come
+frasi dell'opera in nessun contesto.
+
+## Formato del pacchetto JSON
+
+E' `prossimi.json` come lo genera il repository: pubblico, sola
+lettura, nessun token sulla scheda. Massimo 31 giorni accettati
+(il repository ne pubblica 14), massimo 16 KB. Esempio con nomi di
+prova:
+
+```json
+{
+  "stato": "pronta",
+  "da": "2027-01-02",
+  "giorni": [
+    {"data": "2027-01-02", "id": "t001",
+     "frasi": ["UNADDRESSED TEST 1", "UNADDRESSED TEST 2", "UNADDRESSED TEST 3"],
+     "hash": "..."},
+    {"data": "2027-01-03", "id": "t002",
+     "frasi": ["UNADDRESSED TEST 4", "UNADDRESSED TEST 5", "UNADDRESSED TEST 6"],
+     "hash": "..."}
+  ]
+}
+```
+
+Validazione sulla scheda (parser interno, nessuna libreria JSON):
+`stato` esattamente `"pronta"` (un pacchetto `"in attesa"` con
+`giorni` vuoti viene rifiutato e restano pacchetto precedente o
+nomi di prova: la macchina non inventa nomi); 1–31 giorni; date
+reali `AAAA-MM-GG` senza duplicati (ordinate dalla scheda se fuori
+ordine); `id` facoltativo `[A-Za-z0-9._-]` fino a 32 caratteri;
+esattamente 3 frasi per giorno, distinte, ciascuna 1–32 **byte**
+UTF-8 (accentate = 2 byte), niente spazi ai bordi, niente
+caratteri di controllo, UTF-8 stretto (niente overlong ne'
+surrogati spaiati, escape `\uXXXX` compresi). Chiavi sconosciute
+ignorate, `hash` compreso (la scheda non lo ricalcola: la
+coerenza del pacchetto e' responsabilita' del repository).
+Qualsiasi violazione rifiuta l'intero pacchetto.
+
+## Parametri che Guido deve impostare
+
+Tutti nella sezione 1 dello sketch. La copia con valori veri resta
+locale e non entra nel repository.
+
+| Parametro | Da impostare |
+|---|---|
+| `WIFI_SSID`, `WIFI_PASSWORD` | WiFi conosciuta per la finestra di aggiornamento |
+| `URL_PACCHETTO` | URL HTTPS pubblico del pacchetto JSON |
+| `CA_RADICE_PEM` | Certificato radice PEM dell'host; finche' e' vuoto lo scaricamento HTTPS e' rifiutato (niente `setInsecure` silenzioso) |
+| `CANALE` | 1, 6 o 11, il meno affollato nel luogo; poi fisso |
+| `POTENZA_TX_QDBM` | Potenza in unita' da 0,25 dBm (default 44 = 11 dBm): raggio come soglia formale, da tarare sul luogo |
+| `BSSID` | Gia' propri e localmente amministrati; cambiarli solo consapevolmente |
+| `EMETTI_NOMI_DI_PROVA` | `true` per il banco; decidere prima di un luogo vero |
+| `AGGIORNA_ALL_AVVIO` | `false` se il pacchetto e' precaricato lungo e nel luogo non c'e' WiFi conosciuta |
+| `ORA_AGGIORNAMENTO`, `MINUTO_AGGIORNAMENTO` | Default 04:17 Europe/Rome |
+| `PIN_LED`, `LED_ATTIVO_BASSO` | Solo se si vuole un LED di stato (default nessuno) |
+
+Finche' credenziali o URL restano segnaposto, la finestra di
+aggiornamento viene saltata e la macchina emette pacchetto locale o
+nomi di prova. `CONSENTI_HTTP` resta `false` salvo prove locali
+consapevoli.
+
+Impostazioni scheda in Arduino IDE: ESP32-C3 (es. "ESP32C3 Dev
+Module"), schema di partizione **con filesystem** (LittleFS),
+"USB CDC On Boot" secondo la scheda se la seriale passa da USB.
+Al primo avvio `LittleFS.begin(true)` formatta la partizione
+filesystem se non e' montabile.
+
+## Verifiche fatte e limiti dichiarati
+
+- **Non compilato con Arduino-ESP32, non provato su hardware.**
+  Compilato e testato su host con mock delle API Arduino/ESP-IDF
+  (`g++ -std=c++17 -Wall -Wextra`, nessun warning): parser del
+  pacchetto (accenti, escape `\u`, rifiuti: stato non pronta, data
+  impossibile, duplicati, 33 byte, spazi ai bordi, surrogati
+  spaiati, residui), validazione UTF-8/byte, struttura del frame
+  beacon (broadcast, SA/BSSID, intervallo, capacita' con Privacy,
+  IE SSID, RSN WPA2-PSK in coda, sequenza che incrementa).
+- **Prima cosa da verificare sul banco:** che
+  `esp_wifi_80211_tx(WIFI_IF_STA, ...)` trasmetta davvero con la STA
+  scollegata sulla versione di core installata, e che Android/iOS
+  mostrino i tre nomi con lucchetto, con quale stabilita' e ordine,
+  e che cosa succede al tocco. Se l'interfaccia STA rifiutasse i
+  frame, va ripensata la radio senza creare un softAP vero (che
+  risponderebbe alle probe e diventerebbe un servizio).
+- Senza risposte alle probe la scoperta puo' essere piu' lenta o
+  irregolare in lista: e' il prezzo dichiarato di "emette e non
+  ascolta", da osservare dal vivo prima di correggerlo.
+- Il certificato radice va preso dall'host reale al momento
+  dell'installazione e puo' ruotare: se ruota, lo scaricamento
+  fallisce in modo sicuro e resta il pacchetto locale, ma va
+  aggiornato il firmware. E' il punto fragile noto della finestra
+  HTTPS senza bundle CA.
+- Salvataggio "quasi atomico": temporaneo + rilettura + rotazione
+  con `.bak`; un taglio di corrente nell'istante della rotazione
+  puo' lasciare solo il `.bak`, che all'avvio viene usato. Non e'
+  una garanzia transazionale.
+- Orologio: niente RTC. Senza NTP all'avvio la data e' l'ultima
+  nota; una macchina spenta per giorni e riaccesa senza rete emette
+  la terzina dell'ultima data nota finche' non ottiene la data.
+- In luogo pubblico o altrui serve il permesso di chi ospita; mai
+  impersonare reti esistenti; tre soli nomi, ritmo ordinario,
+  potenza ordinaria o ridotta.
+
+## Prova minima consigliata
+
+1. Caricare lo sketch cosi' com'e' (segnaposto): devono comparire
+   `UNADDRESSED TEST 1/2/3` con lucchetto su Android e iOS, canale
+   e potenza come impostati; seriale `i` per lo stato.
+2. Osservare comparsa, permanenza, ordine in lista e comportamento
+   al tocco (richiesta password, nessuna riuscita) per una sera;
+   verificare che le reti domestiche non ne risentano.
+3. Tarare canale e potenza sul luogo (raggio = soglia formale).
+4. Solo dopo: credenziali locali, URL e CA reali, pacchetto di
+   prova servito in HTTPS, verifica finestra e fallback staccando
+   la rete. GitHub e terzine vere per ultimi.

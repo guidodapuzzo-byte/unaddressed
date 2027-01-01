@@ -1,0 +1,33 @@
+{
+  "versione": 1,
+  "nota": "Regole dichiarate dell'opera. Lo script scripts/scegli_terzina.py le legge per validare l'archivio e costruire il pacchetto. Cambiarle cambia la lingua dichiarata del lavoro: va fatto consapevolmente.",
+  "forma": {
+    "byte_massimi_per_frase": 32,
+    "frasi_per_terzina": 3,
+    "minuscole": true,
+    "punteggiatura_finale_vietata": true
+  },
+  "pacchetto_giorni": 14,
+  "fuso_orario": "Europe/Rome",
+  "frasi_vietate": [
+    "wifi gratuito",
+    "wi-fi gratuito",
+    "free wifi",
+    "internet gratuito",
+    "hotspot gratuito",
+    "collegati",
+    "connettiti"
+  ],
+  "parole_astratte_da_evitare": [
+    "tensione",
+    "quotidianità",
+    "dimensione",
+    "frenesia",
+    "ascolto",
+    "lentezza",
+    "presenza",
+    "meditazione",
+    "anima"
+  ],
+  "nota_parole_astratte": "Le parole astratte sono un criterio per preparare e giudicare le candidate, non un divieto automatico dello script: se Guido approva consapevolmente una frase che ne contiene una, l'automatismo non la blocca. Le frasi_vietate invece bloccano la pubblicazione, perché promettono un servizio o invitano a collegarsi."
+}
