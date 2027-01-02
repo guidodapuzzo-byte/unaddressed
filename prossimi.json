@@ -1,17 +1,7 @@
 {
   "stato": "pronta",
-  "da": "2027-01-01",
+  "da": "2027-01-02",
   "giorni": [
-    {
-      "data": "2027-01-01",
-      "id": "scheda-7",
-      "frasi": [
-        "il passo torna indietro piano",
-        "la finestra si chiude da sola",
-        "la polvere si sposta nella luce"
-      ],
-      "hash": "7566fce1ce5b32e5be1dcce3166317177686f505cbbc5a1a64285f7041bf0527"
-    },
     {
       "data": "2027-01-02",
       "id": "scheda-5",
@@ -141,6 +131,16 @@
         "il rumore passa oltre la stanza"
       ],
       "hash": "c71a0163b9303114c346db9e59558c1112d855acac108f9da094547dfe8e1a22"
+    },
+    {
+      "data": "2027-01-15",
+      "id": "scheda-5",
+      "frasi": [
+        "una sedia si sposta piano",
+        "qualcuno passa senza fermarsi",
+        "la chiave resta nella porta"
+      ],
+      "hash": "d459bf2137f8b48acf08438f864b58d51622c2860d7cceb0da4813486ebf69dd"
     }
   ]
 }
